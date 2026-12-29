@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Angel
+Comment=Angel on your desktop — approvals, connectors, clubhouse, Muse pages in your browser
+Exec=angel
+Icon=angel
+Terminal=false
+Categories=Network;Chat;Utility;
+StartupWMClass=angel

@@ -1,0 +1,13 @@
+[package]
+name = "angel-app"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Angel standalone Linux GUI app — Rust core"
+
+[lib]
+name = "angel_core"
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+opt-level = 2

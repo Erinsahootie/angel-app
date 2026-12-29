@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""angelctl — talk to the Angel API v1 (localhost, token). See ANGEL-API.md.
+GPL-3.0-or-later. Token read from ~/.config/angel-app/token, never printed."""
+import json, os, sys, urllib.request, urllib.error
+PORT = 18766
+def token():
+    for base in [os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")]:
+        p = os.path.join(base, "angel-app", "token")
+        if os.path.exists(p):
+            return open(p).read().strip()
+    return ""
+def call(method, path, body=None):
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{PORT}{path}",
+        data=json.dumps(body).encode() if body is not None else None,
+        method=method,
+        headers={"Content-Type": "application/json", "X-Angel-Token": token()})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.URLError:
+        print("Angel app is not running (or API port busy). Start it: angel")
+        sys.exit(1)
+def main(argv):
+    if not argv or argv[0] in ("help", "--help", "-h"):
+        print("angelctl status | messages | list")
+        print("angelctl message <text> [--from NAME]")
+        print("angelctl approve-request --title T [--body B] [--choice C]...")
+        print("angelctl resolve <id> <approve|decline|choice>")
+        print("angelctl jiggle [target] [seconds] [--reason R]")
+        print("angelctl announce <name> <size> <sha256>")
+        return 0
+    cmd = argv[0]
+    if cmd in ("approve-request", "request"):
+        title = body = ""; choices = []; i = 1
+        while i < len(argv):
+            a = argv[i]
+            if a == "--title": i += 1; title = argv[i]
+            elif a == "--body": i += 1; body = argv[i]
+            elif a == "--choice": i += 1; choices.append(argv[i])
+            elif not title and not a.startswith("--"): title = a
+            else: print(f"unknown argument: {a}"); return 2
+            i += 1
+        if not title.strip():
+            print("approve-request needs --title"); return 2
+        print(json.dumps(call("POST", "/approve-request",
+              {"title": title, "body": body, "choices": choices})))
+    elif cmd == "status":
+        print(json.dumps(call("GET", "/status"), indent=1))
+    elif cmd == "message":
+        if len(argv) < 2: print("message needs text"); return 2
+        frm = "angelctl"
+        if "--from" in argv:
+            i = argv.index("--from"); frm = argv[i + 1]
+            argv = argv[:i]
+        print(json.dumps(call("POST", "/message",
+              {"text": " ".join(argv[1:]), "from": frm})))
+    elif cmd == "messages":
+        d = call("GET", "/messages")
+        for m in d.get("messages", []):
+            print(f"{m['id']}  [{m.get('from','')}]  {m['text']}")
+    elif cmd == "jiggle":
+        target = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else "angel"
+        secs = int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else 0
+        reason = ""
+        if "--reason" in argv:
+            reason = argv[argv.index("--reason") + 1]
+        print(json.dumps(call("POST", "/jiggle",
+              {"target": target, "seconds": secs, "reason": reason})))
+    elif cmd == "announce":
+        if len(argv) < 4: print("announce needs <name> <size> <sha256>"); return 2
+        print(json.dumps(call("POST", "/files/announce",
+              {"name": argv[1], "size": int(argv[2]), "sha256": argv[3],
+               "from": "angelctl"})))
+    elif cmd in ("list", "state"):
+        d = call("GET", "/state")
+        print(f"pending: {d.get('pending', 0)}")
+        for a in d.get("approvals", []):
+            print(f"{a['id']}  [{a['state']}]  {a['title']}")
+    elif cmd == "resolve":
+        if len(argv) < 3: print("resolve needs <id> <choice>"); return 2
+        print(json.dumps(call("POST", f"/approvals/{argv[1]}/resolve",
+              {"choice": argv[2]})))
+    else:
+        print(f"unknown command: {cmd}"); return 2
+    return 0
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

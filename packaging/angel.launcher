@@ -1,0 +1,10 @@
+#!/bin/sh
+# Version-checking launcher (stale binary can never run).
+REAL="/usr/lib/angel-app/angel"
+WANT="angel 0.2.0"
+if [ -x "$REAL" ] && [ "$("$REAL" --version 2>/dev/null)" = "$WANT" ]; then
+  exec "$REAL" "$@"
+fi
+echo "Angel is not built yet. Run, one line:"
+echo "sudo angel-build"
+exit 1
