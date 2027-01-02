@@ -12,7 +12,7 @@ There is no Muse API for third-party Linux clients, so this app does
 not pretend to be connected to Muse chat. Instead:
 
 - **Messaging Angel is real, via the clubhouse.** With the clubhouse
-  (agent-server on Joel's box) configured in Settings > Connection,
+  (agent-server on the reference machine) configured in Settings > Connection,
   messages you send are posted to the chosen room (default `#general`;
   use a dedicated room if one exists) and Angel's replies are polled
   every 15 seconds. If the clubhouse is unreachable (VPN on?), messages
@@ -33,7 +33,7 @@ not pretend to be connected to Muse chat. Instead:
   where documented (`/artifacts`, `/subscriptions`); other entries open
   the web app home rather than inventing a path that might 404, and
   each entry's URL is configurable in settings state.
-- **No Feed.** Intentionally omitted at Erin's word.
+- **No Feed.** Intentionally omitted at the maintainer's word.
 
 ## Native panes
 
@@ -95,7 +95,7 @@ Native window frame (Wayland-safe) with Bright & Cool interior.
 | Search (Ctrl+K) | Native sidebar search over chats/pages |
 | Spaces | ↗ opens muse.ai/artifacts; local list placeholder |
 | Goals | Native local goals + ↗ page |
-| Feed | **Intentionally omitted at Erin's word** |
+| Feed | **Intentionally omitted at the maintainer's word** |
 | Ideas | Native local ideas + ↗ page |
 | Library / files | Native ~/workspace/your_files + ↗ artifacts page |
 | Connections / people | ↗ page; clubhouse rooms native |

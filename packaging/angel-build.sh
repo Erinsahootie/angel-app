@@ -4,6 +4,7 @@
 set -u
 SRC="${ANGEL_SRC:-/usr/share/angel-app/src}"
 PREFIX="${ANGEL_PREFIX:-/usr}"
+# Returns the fail.
 fail() { echo "COMPLETELY FAILED!!! — angel build: $1"; exit 1; }
 [ -d "$SRC" ] || fail "source not found at $SRC (reinstall the .deb)"
 missing=""

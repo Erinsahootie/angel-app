@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -u
 cd "$(dirname "$0")/.."
+# Returns the fail.
 fail() { echo "COMPLETELY FAILED!!! — angel deb: $1"; exit 1; }
 command -v dpkg-deb >/dev/null || fail "dpkg-deb missing"
 VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"

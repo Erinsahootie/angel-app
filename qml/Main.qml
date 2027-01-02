@@ -1,5 +1,5 @@
 // Angel app — Qt Quick face. GPL-3.0-or-later.
-// Native shell; Muse pages open in Erin's browser. No Feed (Erin).
+// Native shell; Muse pages open in the maintainer's browser. No Feed.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -46,7 +46,9 @@ ApplicationWindow {
     readonly property color pink: "#ff8fb8"
     readonly property int fs: st.settings.fontSize || 14
 
+    // UI link (QML-callable): persists the current state.
     function save() { backend.saveStateJson(JSON.stringify(st)) }
+    // UI link (QML-callable): loads the persisted state, falling back to defaults.
     function load() {
         try {
             var d = JSON.parse(backend.loadStateJson())
@@ -60,36 +62,48 @@ ApplicationWindow {
         if (st.chats.length === 0) newChat("Main chat", "main")
         refreshApprovals()
     }
+    // UI link (QML-callable): uI: shows a transient status message.
     function toast(m) { toastText = m; toastTimer.restart() }
+    // UI link (QML-callable): creates the chat.
     function newChat(title, kind) {
         var c = { id: backend.newId("chat"), title: title || "New chat",
                   kind: kind || "side", messages: [], updated: backend.nowMs() }
         st.chats.unshift(c); st.currentChat = c.id; pane = "chat"; save()
         return c
     }
+    // UI link (QML-callable): returns the currently selected item.
     function current() {
         for (var i = 0; i < st.chats.length; i++)
             if (st.chats[i].id === st.currentChat) return st.chats[i]
         return st.chats[0]
     }
+    // UI link (QML-callable): refreshes the approvals.
     function refreshApprovals() {
         approvals = JSON.parse(backend.approvalsJson())
     }
+    // UI link (QML-callable): refreshes the connectors.
     function refreshConnectors() {
         connectors = JSON.parse(backend.connectorsJson())
         repos = JSON.parse(backend.reposJson())
         library = JSON.parse(backend.libraryJson())
     }
+    // UI link (QML-callable): opens the entry.
     function openEntry(entry) {
         var cfg = (st.settings.pageUrls && st.settings.pageUrls[entry]) || ""
         toast(backend.openPage(entry, cfg))
     }
+    // UI link: initial load from the C++ backend once the window exists.
     Component.onCompleted: load()
+    // UI link: window focus is reported to the backend for badge/jiggle decisions.
     onActiveChanged: backend.windowActive = active
+    // UI link: backend signals (approvals, toasts, clubhouse results) drive this UI.
     Connections {
         target: backend
+        // UI link (QML-callable): handles the approvals changed event.
         function onApprovalsChanged() { win.refreshApprovals() }
+        // UI link (QML-callable): handles the toast event.
         function onToast(m) { win.toast(m) }
+        // UI link (QML-callable): handles the clubhouse result event.
         function onClubhouseResult(tag, ok, msg, payload) {
             win.clubhouseStatus = msg
             if (tag === "post") {
@@ -112,12 +126,14 @@ ApplicationWindow {
             } catch (e) {}
         }
     }
+    // UI link (QML-callable): loads the clubhouse.
     function loadClubhouse() {
         var url = st.settings.clubhouseUrl, tok = backend.loadClubhouseToken()
         if (!url) { clubhouseStatus = "Not configured — Settings > Connection."; return }
         backend.clubhouseRooms(url, tok)
         backend.clubhouseMessages(url, tok, st.settings.clubhouseRoom || "general")
     }
+    // UI link (QML-callable): flushes the outbox.
     function flushOutbox() {
         if (postInFlight || !st.outbox || st.outbox.length === 0) return
         if (!st.settings.clubhouseUrl) return
@@ -126,11 +142,13 @@ ApplicationWindow {
             backend.loadClubhouseToken(),
             st.settings.clubhouseRoom || "general", st.outbox[0].text)
     }
+    // UI link (QML-callable): queues the clubhouse.
     function queueClubhouse(text) {
         if (!st.outbox) st.outbox = []
         st.outbox.push({ text: text, queuedMs: backend.nowMs() })
         st.outbox = st.outbox.slice(); save(); flushOutbox()
     }
+    // UI link (QML-callable): attaches the path.
     function attachPath(path) {
         var r = JSON.parse(backend.attachFile(path))
         if (!r.ok) { toast("Attach failed: " + r.error); return }
@@ -221,8 +239,8 @@ ApplicationWindow {
                 }
                 Text { text: "PAGES — OPEN IN YOUR BROWSER"; color: win.muted
                        font.pixelSize: 10; font.bold: true }
-                // Web pages: real pages, opened in Erin's browser.
-                // No Feed entry — Erin doesn't need feeds.
+                // Web pages: real pages, opened in the maintainer's browser.
+                // No Feed entry — the maintainer doesn't need feeds.
                 Repeater {
                     model: [
                         { id: "chat", label: "Muse home / main chat" },

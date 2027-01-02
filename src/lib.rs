@@ -1,5 +1,5 @@
 // Angel app — Rust core.
-// Copyright (C) 2026 Erin and contributors
+// Copyright (C) 2026 Swirlbase Software and contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 // No external crates: builds offline on a stock Debian 13 KDE box.
 // Logic that can be Rust is Rust: markdown, approval lifecycle,
@@ -11,6 +11,7 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 
 // ---------- small helpers ----------
+// Returns the JSON escape.
 pub fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     for c in s.chars() {
@@ -26,6 +27,7 @@ pub fn json_escape(s: &str) -> String {
     }
     out
 }
+// Returns the HTML escape.
 pub fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
         .replace('"', "&quot;")
@@ -73,6 +75,7 @@ pub fn markdown_html(src: &str) -> String {
     if in_code { out.push_str("</pre>"); }
     out
 }
+// Returns the inline.
 fn inline(s: &str) -> String {
     // Tokenise on `code` first so markup inside code stays literal.
     let mut out = String::new();
@@ -95,6 +98,7 @@ fn inline(s: &str) -> String {
     }
     out
 }
+// Returns the inline no code.
 fn inline_no_code(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
@@ -124,6 +128,7 @@ fn inline_no_code(s: &str) -> String {
     }
     out
 }
+// Returns the emphasis.
 fn emphasis(s: &str) -> String {
     let esc = html_escape(s);
     // **bold** then *italic*, simple non-nested scan.
@@ -143,6 +148,7 @@ fn emphasis(s: &str) -> String {
     }
     out
 }
+// Returns the italic.
 fn italic(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
@@ -164,8 +170,10 @@ fn italic(s: &str) -> String {
 }
 
 // ---------- approvals ----------
+// Defines the approval state enumeration.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ApprovalState { Pending, Approved, Declined, Chosen(String) }
+// Defines the approval record.
 #[derive(Debug, Clone)]
 pub struct Approval {
     pub id: String,
@@ -177,6 +185,7 @@ pub struct Approval {
     pub resolved_ms: Option<i64>,
 }
 impl Approval {
+    // Creates a new instance.
     pub fn new(id: &str, title: &str, body: &str, choices: Vec<String>, now_ms: i64)
         -> Result<Approval, String> {
         if title.trim().is_empty() { return Err("title required".into()); }
@@ -190,6 +199,7 @@ impl Approval {
             choices, state: ApprovalState::Pending,
             created_ms: now_ms, resolved_ms: None })
     }
+    // Resolves the requested operation.
     pub fn resolve(&mut self, choice: &str, now_ms: i64) -> Result<(), String> {
         if self.state != ApprovalState::Pending {
             return Err("already resolved".into());
@@ -207,6 +217,7 @@ impl Approval {
         self.resolved_ms = Some(now_ms);
         Ok(())
     }
+    // Returns the state string.
     pub fn state_str(&self) -> String {
         match &self.state {
             ApprovalState::Pending => "pending".into(),
@@ -215,6 +226,7 @@ impl Approval {
             ApprovalState::Chosen(c) => format!("chosen:{c}"),
         }
     }
+    // Returns the to JSON.
     pub fn to_json(&self) -> String {
         let choices: Vec<String> = self.choices.iter()
             .map(|c| format!("\"{}\"", json_escape(c))).collect();
@@ -225,31 +237,38 @@ impl Approval {
             self.resolved_ms.map(|v| v.to_string()).unwrap_or_else(|| "null".into()))
     }
 }
+// Returns the pending count.
 pub fn pending_count(list: &[Approval]) -> usize {
     list.iter().filter(|a| a.state == ApprovalState::Pending).count()
 }
 
 // ---------- Rocky hook command construction (argv, never shell) ----------
+// Returns the rocky jiggle argv.
 pub fn rocky_jiggle_argv(reason: &str) -> Vec<String> {
     vec!["rocky-dockctl".into(), "jiggle".into(), "angel".into(),
          "--reason".into(), reason.chars().take(120).collect()]
 }
+// Computes and returns the rocky jiggle fallback argv.
 pub fn rocky_jiggle_fallback_argv(reason: &str) -> Vec<String> {
     vec!["rocky-dockctl".into(), "jiggle".into(), "heart".into(),
          "--reason".into(), reason.chars().take(120).collect()]
 }
+// Returns the rocky badge argv.
 pub fn rocky_badge_argv(count: usize) -> Vec<String> {
     vec!["rocky-dockctl".into(), "badge".into(), "angel".into(),
          count.to_string()]
 }
+// Computes and returns the rocky stop jiggle argv.
 pub fn rocky_stop_jiggle_argv() -> Vec<String> {
     vec!["rocky-dockctl".into(), "jiggle".into(), "--stop".into(), "angel".into()]
 }
+// Returns the rocky clear argv.
 pub fn rocky_clear_argv() -> Vec<String> {
     vec!["rocky-dockctl".into(), "clear".into(), "angel".into()]
 }
 
 // ---------- angelctl parsing ----------
+// Defines the ctl enumeration.
 #[derive(Debug, PartialEq)]
 pub enum Ctl {
     ApproveRequest { title: String, body: String, choices: Vec<String> },
@@ -258,6 +277,7 @@ pub enum Ctl {
     State,
     Help,
 }
+// Parses the ctl.
 pub fn parse_ctl(args: &[String]) -> Result<Ctl, String> {
     if args.is_empty() { return Ok(Ctl::Help); }
     match args[0].as_str() {
@@ -290,6 +310,7 @@ pub fn parse_ctl(args: &[String]) -> Result<Ctl, String> {
         other => Err(format!("unknown command: {other}")),
     }
 }
+// Returns the ctl request JSON.
 pub fn ctl_request_json(c: &Ctl) -> Option<String> {
     match c {
         Ctl::ApproveRequest { title, body, choices } => {
@@ -306,10 +327,13 @@ pub fn ctl_request_json(c: &Ctl) -> Option<String> {
 }
 
 // ---------- clubhouse payloads ----------
+// Returns the clubhouse message JSON.
 pub fn clubhouse_message_json(text: &str) -> String {
     format!("{{\"text\":\"{}\"}}", json_escape(text))
 }
+// Returns the clubhouse rooms path.
 pub fn clubhouse_rooms_path() -> &'static str { "/rooms" }
+// Returns the clubhouse messages path.
 pub fn clubhouse_messages_path(room: &str) -> Option<String> {
     if room.is_empty() || room.len() > 40
         || !room.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
@@ -317,6 +341,7 @@ pub fn clubhouse_messages_path(room: &str) -> Option<String> {
     }
     Some(format!("/rooms/{room}/messages"))
 }
+// Returns the valid clubhouse URL.
 pub fn valid_clubhouse_url(u: &str) -> bool {
     // https anywhere; http only on loopback / tailnet-ish local names,
     // because the token must never ride plain http to the open internet.
@@ -332,9 +357,11 @@ pub fn valid_clubhouse_url(u: &str) -> bool {
 }
 
 // ---------- store: chats/messages/goals/ideas/feed local model ----------
+// Defines the chat record.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chat { pub id: String, pub title: String, pub kind: String,
     pub updated_ms: i64 }
+// Computes and returns the chat title from first message.
 pub fn chat_title_from_first_message(text: &str) -> String {
     let t = text.trim().lines().next().unwrap_or("New chat").trim();
     if t.is_empty() { return "New chat".into(); }
@@ -342,11 +369,13 @@ pub fn chat_title_from_first_message(text: &str) -> String {
     if t.chars().count() > 48 { s.push('…'); }
     s
 }
+// Searches the matches.
 pub fn search_matches(query: &str, title: &str, body: &str) -> bool {
     let q = query.trim().to_lowercase();
     if q.is_empty() { return true; }
     title.to_lowercase().contains(&q) || body.to_lowercase().contains(&q)
 }
+// Returns the slug ID.
 pub fn slug_id(prefix: &str, now_ms: i64, salt: u32) -> String {
     format!("{prefix}-{now_ms:x}-{salt:x}")
 }
@@ -365,7 +394,7 @@ pub fn default_settings() -> BTreeMap<String, String> {
     m
 }
 
-// ---------- web pages open in Erin's browser ----------
+// ---------- web pages open in the maintainer's browser ----------
 pub const WEB_BASE: &str = "https://muse.ai";
 /// Sidebar page entries. Deep paths only where docs verify them
 /// (home, /artifacts, /subscriptions, /chrome-extension);
@@ -380,6 +409,7 @@ pub fn page_url(entry: &str, configured: &str) -> String {
         _ => WEB_BASE.to_string(),
     }
 }
+// Returns the browser argv.
 pub fn browser_argv(choice: &str, override_cmd: &str, url: &str) -> Vec<String> {
     if !override_cmd.trim().is_empty() {
         // Override is a single program name/path, never a shell line.
@@ -392,6 +422,7 @@ pub fn browser_argv(choice: &str, override_cmd: &str, url: &str) -> Vec<String> 
         _ => vec!["xdg-open".into(), url.into()],
     }
 }
+// Returns the browser label.
 pub fn browser_label(choice: &str, override_cmd: &str) -> String {
     if !override_cmd.trim().is_empty() {
         return override_cmd.trim().split_whitespace().next().unwrap_or("browser").into();
@@ -404,6 +435,7 @@ pub fn browser_label(choice: &str, override_cmd: &str) -> String {
 }
 
 // ---------- connectors: parsing + redaction ----------
+// Returns the redact.
 pub fn redact(s: &str) -> String {
     // Never let token-ish values reach UI/logs.
     let mut out = String::new();
@@ -418,6 +450,7 @@ pub fn redact(s: &str) -> String {
     }
     out.trim_end().to_string()
 }
+// Parses the rocky state.
 pub fn parse_rocky_state(json: &str) -> String {
     if json.contains("\"badges\"") || json.contains("badge") {
         "backend answering".into()
@@ -425,10 +458,12 @@ pub fn parse_rocky_state(json: &str) -> String {
         "no answer".into()
     } else { "answering".into() }
 }
+// Parses the git status porcelain.
 pub fn parse_git_status_porcelain(out: &str) -> (usize, bool) {
     let n = out.lines().filter(|l| !l.trim().is_empty()).count();
     (n, n > 0)
 }
+// Returns the connector status.
 pub fn connector_status(present: bool, answering: bool) -> &'static str {
     if !present { "not installed" }
     else if answering { "connected" }
@@ -436,7 +471,7 @@ pub fn connector_status(present: bool, answering: bool) -> &'static str {
 }
 
 // ---------- message/file exchange ----------
-/// Parse a file-card line Angel/Erin post in clubhouse:
+/// Parse a file-card line Angel/the maintainer post in clubhouse:
 /// "File for Angel: name (123 bytes, sha256 abc...) in ~/AngelExchange/outbox/"
 pub fn parse_file_card(text: &str) -> Option<(String, String)> {
     let sha_at = text.find("sha256 ")?;
@@ -451,15 +486,20 @@ pub fn parse_file_card(text: &str) -> Option<(String, String)> {
     }
     Some((name, sha))
 }
+// Defines the outbox record.
 #[derive(Debug, Default)]
 pub struct Outbox { pub queue: Vec<String> }
 impl Outbox {
+    // Pushes the requested operation.
     pub fn push(&mut self, msg: String) { self.queue.push(msg); }
+    // Returns the peek.
     pub fn peek(&self) -> Option<&str> { self.queue.first().map(|s| s.as_str()) }
     /// Only call after the server accepted the head message.
     pub fn ack_head(&mut self) { if !self.queue.is_empty() { self.queue.remove(0); } }
+    // Returns the length.
     pub fn len(&self) -> usize { self.queue.len() }
 }
+// Returns the safe inbox name.
 pub fn safe_inbox_name(name: &str) -> Option<String> {
     let base = name.rsplit('/').next()?.trim();
     if base.is_empty() || base == "." || base == ".." { return None; }
@@ -470,10 +510,12 @@ pub fn safe_inbox_name(name: &str) -> Option<String> {
 // ---------- Angel API v1 (local HTTP + clubhouse transport) ----------
 pub const API_VERSION: &str = "1";
 pub const API_PREFIX: &str = "ANGEL-API v1 ";
+// Returns the API error.
 pub fn api_error(code: &str, message: &str) -> String {
     format!("{{\"ok\":false,\"api\":\"{API_VERSION}\",\"error\":{{\"code\":\"{}\",\"message\":\"{}\"}}}}",
         json_escape(code), json_escape(message))
 }
+// Returns the API success.
 pub fn api_ok(extra: &str) -> String {
     if extra.is_empty() { format!("{{\"ok\":true,\"api\":\"{API_VERSION}\"}}") }
     else { format!("{{\"ok\":true,\"api\":\"{API_VERSION}\",{extra}}}") }
@@ -501,15 +543,18 @@ pub fn api_route(method: &str, path: &str) -> Option<&'static str> {
         }
     }
 }
+// Returns the valid ID.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 80
         && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
 }
+// Returns the valid jiggle target.
 pub fn valid_jiggle_target(t: &str) -> bool {
     // desktop-id-ish: letters, digits, dot, dash, underscore; no path/shell
     !t.is_empty() && t.len() <= 120 && !t.starts_with('-') && !t.contains("..")
         && t.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
+// Jiggles the argv.
 pub fn jiggle_argv(target: &str, seconds: u64, reason: &str) -> Result<Vec<String>, String> {
     if !valid_jiggle_target(target) { return Err("bad jiggle target".into()); }
     if seconds > 300 { return Err("seconds over 300 cap".into()); }
@@ -521,11 +566,13 @@ pub fn jiggle_argv(target: &str, seconds: u64, reason: &str) -> Result<Vec<Strin
     }
     Ok(v)
 }
+// Validates the message.
 pub fn validate_message(text: &str) -> Result<(), String> {
     if text.trim().is_empty() { return Err("text required".into()); }
     if text.len() > 8000 { return Err("text too long (8000 max)".into()); }
     Ok(())
 }
+// Validates the file announce.
 pub fn validate_file_announce(name: &str, size: u64, sha256: &str) -> Result<(), String> {
     if safe_inbox_name(name).as_deref() != Some(name) {
         return Err("name must be a plain file name".into());
@@ -536,6 +583,7 @@ pub fn validate_file_announce(name: &str, size: u64, sha256: &str) -> Result<(),
     }
     Ok(())
 }
+// Returns the status JSON.
 pub fn status_json(version: &str, pending: usize, messages: usize,
                    rocky: bool, transport_room: &str) -> String {
     api_ok(&format!("\"version\":\"{}\",\"pendingApprovals\":{pending},\"messages\":{messages},\"rocky\":{},\"transportRoom\":\"{}\"",
@@ -545,6 +593,7 @@ pub fn status_json(version: &str, pending: usize, messages: usize,
 pub fn transport_line(json: &str) -> String {
     format!("{API_PREFIX}{}", json.replace('\n', " "))
 }
+// Parses the transport line.
 pub fn parse_transport_line(text: &str) -> Option<String> {
     let line = text.trim().lines().next()?.trim();
     let rest = line.strip_prefix(API_PREFIX)?.trim();
@@ -552,35 +601,43 @@ pub fn parse_transport_line(text: &str) -> Option<String> {
         Some(rest.to_string())
     } else { None }
 }
+// Returns the transport op allowed.
 pub fn transport_op_allowed(op: &str) -> bool {
     matches!(op, "message" | "approve-request" | "jiggle" | "status"
         | "files.announce" | "approvals.list")
 }
 
 // ---------- FFI for the Qt shell ----------
+// Returns the cstr to string.
 fn cstr_to_string(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
     unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
 }
+// Returns the string to cstr.
 fn string_to_cstr(s: String) -> *mut c_char {
     CString::new(s).unwrap_or_else(|_| CString::new("").unwrap()).into_raw()
 }
+// Returns the angel markdown HTML.
 #[no_mangle]
 pub extern "C" fn angel_markdown_html(text: *const c_char) -> *mut c_char {
     string_to_cstr(markdown_html(&cstr_to_string(text)))
 }
+// Returns the angel free string.
 #[no_mangle]
 pub extern "C" fn angel_free_string(p: *mut c_char) {
     if !p.is_null() { unsafe { drop(CString::from_raw(p)); } }
 }
+// Returns the angel version.
 #[no_mangle]
 pub extern "C" fn angel_version() -> *mut c_char {
     string_to_cstr(format!("angel {}", env!("CARGO_PKG_VERSION")))
 }
+// Computes and returns the angel valid clubhouse URL.
 #[no_mangle]
 pub extern "C" fn angel_valid_clubhouse_url(u: *const c_char) -> bool {
     valid_clubhouse_url(&cstr_to_string(u))
 }
+// Returns the angel chat title.
 #[no_mangle]
 pub extern "C" fn angel_chat_title(text: *const c_char) -> *mut c_char {
     string_to_cstr(chat_title_from_first_message(&cstr_to_string(text)))

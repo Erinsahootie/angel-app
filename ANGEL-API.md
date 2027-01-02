@@ -1,11 +1,11 @@
 # Angel API v1
 
-Copyright (C) 2026 Erin and contributors. SPDX-License-Identifier: GPL-3.0-or-later.
+Copyright (C) 2026 contributors. SPDX-License-Identifier: GPL-3.0-or-later.
 
 The Angel app exposes one small API two ways, same operations, same
 validation, same error shapes:
 
-1. **Local HTTP** on Joel's box: `http://127.0.0.1:18766`, for
+1. **Local HTTP** on the reference machine: `http://127.0.0.1:18766`, for
    `angelctl` and local scripts.
 2. **Clubhouse transport**: Angel (the Muse) posts request lines to a
    clubhouse room; the Angel app executes them and posts result lines

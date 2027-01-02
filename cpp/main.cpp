@@ -1,8 +1,8 @@
 // Angel app — Qt6 host shim.
-// Copyright (C) 2026 Erin and contributors
+// Copyright (C) 2026 Swirlbase Software and contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Native shell: local state, approvals API, clubhouse bridge,
-// connectors status, page launchers (pages open in Erin's browser).
+// connectors status, page launchers (pages open in the maintainer's browser).
 // No embedded webview, no credential collection for Muse itself.
 #include <QApplication>
 #include <QDir>
@@ -39,26 +39,31 @@ char *angel_chat_title(const char *text);
 bool angel_valid_clubhouse_url(const char *u);
 void angel_free_string(char *p);
 }
+// Takes the rust.
 static QString takeRust(char *p) {
     QString s = QString::fromUtf8(p ? p : "");
     angel_free_string(p);
     return s;
 }
+// Returns the configuration directory.
 static QString configDir() {
     QString d = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     QDir().mkpath(d);
     return d;
 }
+// Runs the cmd.
 static QString runCmd(const QString &prog, const QStringList &args, int ms = 2500) {
     QProcess p;
     p.start(prog, args);
     if (!p.waitForFinished(ms)) { p.kill(); return QString(); }
     return QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError()).trimmed();
 }
+// Returns whether the named program is available on PATH.
 static bool which(const QString &prog) {
     return !QStandardPaths::findExecutable(prog).isEmpty();
 }
 
+// Defines the backend object exposed to the QML UI.
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -76,21 +81,27 @@ public:
         poll->start(15000);
         QTimer::singleShot(3000, this, [this]() { transportPoll(); });
     }
+    // Returns the product version string.
     QString version() { return takeRust(angel_version()); }
+    // Returns the pending approvals.
     int pendingApprovals() const {
         int n = 0;
         for (auto v : approvals) if (v.toObject()["state"] == "pending") n++;
         return n;
     }
+    // Returns the window active.
     bool windowActive() const { return active; }
+    // Sets the window active.
     void setWindowActive(bool a) { if (active != a) { active = a; emit windowActiveChanged(); } }
 
     // ---- state persistence (JSON in XDG config) ----
+    // UI link (QML-callable): loads the state JSON.
     Q_INVOKABLE QString loadStateJson() {
         QFile f(configDir() + "/state.json");
         if (f.open(QIODevice::ReadOnly)) return QString::fromUtf8(f.readAll());
         return "{}";
     }
+    // UI link (QML-callable): saves the state JSON.
     Q_INVOKABLE void saveStateJson(const QString &json) {
         QFile f(configDir() + "/state.json");
         if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -100,30 +111,41 @@ public:
         QJsonDocument d = QJsonDocument::fromJson(json.toUtf8());
         settings = d.object()["settings"].toObject();
     }
+    // UI link (QML-callable): returns the markdown.
     Q_INVOKABLE QString markdown(const QString &t) {
         return takeRust(angel_markdown_html(t.toUtf8().constData()));
     }
+    // UI link (QML-callable): returns the chat title.
     Q_INVOKABLE QString chatTitle(const QString &t) {
         return takeRust(angel_chat_title(t.toUtf8().constData()));
     }
+    // UI link (QML-callable): returns the current timestamp as display text.
     Q_INVOKABLE QString nowStamp() {
         return QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm");
     }
+    // UI link (QML-callable): returns the current time in milliseconds since the epoch.
     Q_INVOKABLE qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
+    // UI link (QML-callable): creates a new unique ID with the given prefix.
     Q_INVOKABLE QString newId(const QString &prefix) {
         return prefix + "-" + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
     }
+    // UI link (QML-callable): returns the configuration path.
     Q_INVOKABLE QString configPath() { return configDir(); }
+    // UI link (QML-callable): returns the home path.
     Q_INVOKABLE QString homePath() { return QDir::homePath(); }
 
     // ---- approvals ----
+    // UI link (QML-callable): returns the approvals JSON.
     Q_INVOKABLE QString approvalsJson() {
         return QString::fromUtf8(QJsonDocument(approvals).toJson(QJsonDocument::Compact));
     }
+    // UI link (QML-callable): returns the messages JSON.
     Q_INVOKABLE QString messagesJson() {
         return QString::fromUtf8(QJsonDocument(apiMessages).toJson(QJsonDocument::Compact));
     }
+    // UI link (QML-callable): returns the API status JSON.
     Q_INVOKABLE QString apiStatusJson() { return statusJson(); }
+    // UI link (QML-callable): resolves the approval.
     Q_INVOKABLE void resolveApproval(const QString &id, const QString &choice) {
         for (int i = 0; i < approvals.size(); i++) {
             QJsonObject a = approvals[i].toObject();
@@ -144,7 +166,8 @@ public:
             ? QJsonArray() : QJsonArray::fromStringList(choicesCsv.split(",")));
     }
 
-    // ---- pages open in Erin's browser (argv, never shell) ----
+    // ---- pages open in the maintainer's browser (argv, never shell) ----
+    // UI link (QML-callable): opens the page.
     Q_INVOKABLE QString openPage(const QString &entry, const QString &configuredUrl) {
         QString url = pageUrl(entry, configuredUrl);
         QString choice = settings["browser"].toString("default");
@@ -165,6 +188,7 @@ public:
         return ok ? "Opening in " + label + "…"
                   : "Could not start " + prog;
     }
+    // Returns the page URL.
     QString pageUrl(const QString &entry, const QString &configured) {
         if (configured.startsWith("https://") || configured.startsWith("http://localhost"))
             return configured;
@@ -173,15 +197,18 @@ public:
         if (entry == "subscription") return "https://muse.ai/subscriptions";
         return "https://muse.ai";
     }
+    // UI link (QML-callable): opens the local path.
     Q_INVOKABLE void openLocalPath(const QString &path) {
         QProcess::startDetached("xdg-open", {path});
     }
 
     // ---- Rocky ----
+    // Returns the rocky.
     void rocky(const QStringList &args) {
         if (which("rocky-dockctl"))
             QProcess::startDetached("rocky-dockctl", args);
     }
+    // Updates the rocky.
     void updateRocky() {
         int n = pendingApprovals();
         if (settings["badgeOnApproval"].toBool(true))
@@ -193,11 +220,13 @@ public:
                 rocky({"badge", "angel", "0"});
         }
     }
+    // UI link (QML-callable): verifies that jiggle.
     Q_INVOKABLE void testJiggle() {
         rocky({"jiggle", "angel", "--reason", "Angel test jiggle"});
     }
 
     // ---- notifications ----
+    // Notifies the requested operation.
     void notify(const QString &title, const QString &body) {
         if (!settings["notifications"].toBool(true)) return;
         if (which("notify-send"))
@@ -205,9 +234,11 @@ public:
     }
 
     // ---- clubhouse bridge (optional, token 0600, never echoed) ----
+    // UI link (QML-callable): returns the clubhouse test.
     Q_INVOKABLE void clubhouseTest(const QString &url, const QString &token) {
         clubhouse(url, token, "GET", "/rooms", "", "test");
     }
+    // UI link (QML-callable): returns the clubhouse rooms.
     Q_INVOKABLE void clubhouseRooms(const QString &url, const QString &token) {
         clubhouse(url, token, "GET", "/rooms", "", "rooms");
     }
@@ -246,6 +277,7 @@ public:
             r->deleteLater();
         });
     }
+    // UI link (QML-callable): saves the clubhouse token.
     Q_INVOKABLE void saveClubhouseToken(const QString &token) {
         QFile f(configDir() + "/clubhouse-token");
         if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -253,6 +285,7 @@ public:
             f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         }
     }
+    // UI link (QML-callable): loads the clubhouse token.
     Q_INVOKABLE QString loadClubhouseToken() {
         QFile f(configDir() + "/clubhouse-token");
         if (f.open(QIODevice::ReadOnly)) return QString::fromUtf8(f.readAll()).trimmed();
@@ -260,6 +293,7 @@ public:
     }
 
     // ---- connectors status (read-only checks, safe actions) ----
+    // UI link (QML-callable): returns the connectors JSON.
     Q_INVOKABLE QString connectorsJson() {
         QJsonArray out;
         auto card = [&](const QString &name, const QString &status,
@@ -317,6 +351,7 @@ public:
              QDir(lib).exists() ? lib : "no ~/workspace/your_files yet");
         return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
+    // UI link (QML-callable): returns the repos JSON.
     Q_INVOKABLE QString reposJson() {
         QJsonArray out;
         QString base = settings["reposPath"].toString(QDir::homePath() + "/workspace");
@@ -334,6 +369,7 @@ public:
         }
         return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
+    // UI link (QML-callable): returns the library JSON.
     Q_INVOKABLE QString libraryJson() {
         QJsonArray out;
         QString base = QDir::homePath() + "/workspace/your_files";
@@ -347,12 +383,14 @@ public:
         }
         return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
+    // UI link (QML-callable): returns the buddy action.
     Q_INVOKABLE QString buddyAction(const QString &action, const QString &arg) {
         if (!which("buddyctl")) return "Desktop Buddy not installed.";
         if (action == "say") { runCmd("buddyctl", {"say", arg}); return "Buddy said it."; }
         if (action == "animate") { runCmd("buddyctl", {"animate", arg}); return "Buddy animated."; }
         return "Unknown buddy action.";
     }
+    // UI link (QML-callable): sets the autostart.
     Q_INVOKABLE void setAutostart(bool on) {
         QString dir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
             + "/autostart";
@@ -367,12 +405,14 @@ public:
     }
 
     // ---- file exchange (clubhouse has no upload API) ----
+    // UI link (QML-callable): returns the exchange directory.
     Q_INVOKABLE QString exchangeDir() {
         QString d = QDir::homePath() + "/AngelExchange";
         QDir().mkpath(d + "/outbox");
         QDir().mkpath(d + "/inbox");
         return d;
     }
+    // UI link (QML-callable): attaches the file.
     Q_INVOKABLE QString attachFile(const QString &path) {
         QString src = QUrl(path).isLocalFile() ? QUrl(path).toLocalFile() : path;
         QFileInfo fi(src);
@@ -401,6 +441,7 @@ public:
         }
         return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
     }
+    // UI link (QML-callable): returns the inbox JSON.
     Q_INVOKABLE QString inboxJson() {
         QJsonArray out;
         QDir d(exchangeDir() + "/inbox");
@@ -414,6 +455,7 @@ public:
         }
         return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
+    // UI link (QML-callable): saves the inbox file.
     Q_INVOKABLE QString saveInboxFile(const QString &name) {
         // Copy to ~/Downloads; never open/execute received files.
         QString src = exchangeDir() + "/inbox/" + QFileInfo(name).fileName();
@@ -423,6 +465,7 @@ public:
         return QFile::copy(src, dest) ? "Saved to " + dest
                                       : "Could not save " + name;
     }
+    // UI link (QML-callable): copies the text.
     Q_INVOKABLE void copyText(const QString &t) {
         QGuiApplication::clipboard()->setText(t);
     }
@@ -447,6 +490,7 @@ private:
     QString token;
     bool active = true;
 
+    // Loads the state.
     void loadState() {
         QJsonDocument d = QJsonDocument::fromJson(loadStateJson().toUtf8());
         settings = d.object()["settings"].toObject();
@@ -454,6 +498,7 @@ private:
         if (f.open(QIODevice::ReadOnly))
             approvals = QJsonDocument::fromJson(f.readAll()).array();
     }
+    // Saves the approvals.
     void saveApprovals() {
         QFile f(configDir() + "/approvals.json");
         if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -461,6 +506,7 @@ private:
             f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         }
     }
+    // Returns the ensure token.
     void ensureToken() {
         QString path = configDir() + "/token";
         QFile f(path);
@@ -497,6 +543,7 @@ private:
         emit toast("Approval requested: " + title);
         return a["id"].toString();
     }
+    // Returns the status JSON.
     QString statusJson() {
         QJsonObject o;
         o["ok"] = true; o["api"] = "1";
@@ -508,11 +555,13 @@ private:
             ? settings["angelApiRoom"].toString("angel") : transportRoom;
         return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
     }
+    // Returns the error JSON.
     static QString errJson(const QString &code, const QString &msg) {
         QJsonObject e; e["code"] = code; e["message"] = msg;
         QJsonObject o; o["ok"] = false; o["api"] = "1"; o["error"] = e;
         return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
     }
+    // Loads the API state.
     void loadApiState() {
         QFile f(configDir() + "/api-state.json");
         if (f.open(QIODevice::ReadOnly)) {
@@ -523,6 +572,7 @@ private:
                 transportSeen.insert(v.toString());
         }
     }
+    // Saves the API state.
     void saveApiState() {
         QJsonObject o;
         o["messages"] = apiMessages; o["files"] = apiFiles;
@@ -655,6 +705,7 @@ private:
                   "/rooms/" + transportRoom + "/messages", "", "api-poll");
         (void)want;
     }
+    // Returns the transport handle.
     void transportHandle(const QString &tag, bool ok, const QString &payload) {
         QString url = settings["clubhouseUrl"].toString();
         QString tok = loadClubhouseToken();
@@ -788,8 +839,9 @@ private:
     }
 };
 
+// Entry point: parses arguments and dispatches to the requested operation.
 int main(int argc, char **argv) {
-    // GPU first, loud software fallback (Erin's rule).
+    // GPU first, loud software fallback (the maintainer's rule).
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     QApplication app(argc, argv);
     app.setApplicationName("angel");
